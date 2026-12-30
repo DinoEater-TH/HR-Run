@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>วิ่งแข่งสุ่มรายชื่อ</title>
+<meta name="claude:search" content="A random name picker shown as a cartoon animal race. Paste a list of names, press start, and cute animals carrying name banners run to the finish line; the first to cross wins. Bright daytime race track, Thai interface. Also called a lucky draw, name raffle or duck race.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&display=swap">
+<style>
+:root{--ink:#3a2140;--sun:#ffd23f;--pink:#e52e63;--paper:#fffdf5}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;color-scheme:light;background:var(--sun);color:var(--ink);font:400 16px/1.5 Mitr,"Leelawadee UI",Tahoma,sans-serif;overflow-x:clip}
+#app{display:grid;grid-template-columns:minmax(0,350px) minmax(0,1fr);min-height:100%}
+#panel{padding:22px 20px;display:flex;flex-direction:column;gap:14px;height:100vh;position:sticky;top:0;overflow-y:auto}
+h1{margin:0;font-size:32px;line-height:1.15;font-weight:600}
+label,legend{font-weight:500}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+textarea{width:100%;flex:1 0 190px;resize:none;border:3px solid var(--ink);border-radius:16px;background:var(--paper);color:inherit;font:inherit;line-height:1.7;padding:12px 14px}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:3px solid var(--ink);border-radius:14px;background:var(--paper);padding:4px 16px;font-weight:500}
+button:hover{background:#fff0b8}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.go{background:var(--pink);color:#fff;font-size:22px;font-weight:600;min-height:62px;box-shadow:0 5px 0 var(--ink)}
+button.go:hover{background:#cf2154}
+button.go:active{transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
+button.link{border:0;background:none;text-decoration:underline;padding:0 4px}
+:focus-visible{outline:4px solid #1769d2;outline-offset:2px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.opts label{display:grid;gap:4px}
+select,input[type=number]{width:100%;height:46px;border:3px solid var(--ink);border-radius:12px;background:var(--paper);padding:0 10px}
+#msg{margin:0;font-size:15px;min-height:1.5em}
+#drop{border-color:var(--pink)}
+#awaylist{margin:0;overflow-wrap:anywhere}
+#past h2,#away h2{font-size:18px;margin:6px 0 2px;font-weight:600}
+#past ol{margin:0;padding-left:1.5em;overflow-wrap:anywhere}
+#stage{position:relative;height:100vh;overflow:hidden;background:#8fd8f7}
+#stage canvas{display:block;width:100%;height:100%}
+.live #stage{position:fixed;inset:0;height:auto;z-index:5}
+#hud{position:absolute;top:14px;right:14px;width:min(230px,46vw);background:var(--paper);border:3px solid var(--ink);border-radius:16px;padding:8px 14px}
+#hud b{font-weight:600}
+#hud ol{margin:0;padding:0;list-style:none}
+#hud li{font-weight:600;font-size:17px;color:#14060f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hud.slim{width:auto;max-width:min(620px,calc(100% - 440px));height:50px;display:flex;gap:14px;align-items:center}
+#hud.slim b{flex:none}#hud.slim ol{display:flex;gap:14px}
+#tools{position:absolute;top:14px;left:14px;display:flex;gap:8px;flex-wrap:wrap;max-width:46vw}
+#count{position:absolute;inset:0;display:grid;place-items:center;font-size:min(40vw,240px);font-weight:600;color:#fff;-webkit-text-stroke:14px var(--ink);paint-order:stroke fill;pointer-events:none}
+#win{position:absolute;inset:0;margin:auto;width:min(560px,calc(100% - 32px));height:fit-content;max-height:calc(100% - 32px);overflow-y:auto;background:var(--sun);border:4px solid var(--ink);border-radius:28px;padding:18px 24px 24px;text-align:center}
+#win canvas{width:200px;height:190px;display:block;margin:auto}
+#win h2{margin:0;font-size:20px;font-weight:500}
+#name{margin:2px 0 12px;font-size:clamp(32px,7vw,52px);line-height:1.25;font-weight:600;overflow-wrap:anywhere}
+#others{margin:0 0 14px;padding:0;list-style:none;font-size:18px;overflow-wrap:anywhere}
+.btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.btns .main{background:var(--pink);color:#fff}
+.btns .main:hover{background:#cf2154}
+@media(max-width:760px){
+ #tools button{padding:4px 11px;font-size:15px}.live #tools{max-width:calc(100% - 28px);flex-wrap:nowrap}
+ #hud{top:68px}#hud.slim{left:14px;right:14px;max-width:none;height:44px;gap:8px;padding:4px 10px}#hud.slim b{display:none}#hud.slim li{font-size:14px}
+ #app{grid-template-columns:minmax(0,1fr)}
+ #stage{height:46vh;order:-1}
+ #panel{height:auto;position:static}
+ h1{font-size:28px}
+ textarea{flex-basis:210px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+ <form id="panel">
+  <h1>วิ่งแข่งสุ่มรายชื่อ</h1>
+  <div class="row"><label for="names">วางรายชื่อ บรรทัดละ 1 คน</label><button type="button" class="link" id="clear">ล้าง</button></div>
+  <textarea id="names" spellcheck="false" placeholder="สมชาย&#10;สมหญิง&#10;มานี"></textarea>
+  <div class="row"><p id="msg" role="status"></p><button type="button" class="link" id="dedupe" hidden>ตัดชื่อซ้ำ</button></div>
+  <div class="opts">
+   <label for="many">จำนวนผู้ชนะ<input id="many" type="number" min="1" value="1" inputmode="numeric"></label>
+   <label for="long">เวลาแข่ง<select id="long"><option value="10">10 วินาที</option><option value="20">20 วินาที</option><option value="30" selected>30 วินาที</option><option value="60">60 วินาที</option><option value="90">90 วินาที</option><option value="120">120 วินาที</option></select></label>
+  </div>
+  <button class="go" id="go">เริ่มวิ่งแข่ง</button>
+  <button type="button" id="drop" hidden></button>
+  <section id="away" hidden><div class="row"><h2 id="awayn"></h2><button type="button" class="link" id="bring">นำกลับมาแข่ง</button></div><p id="awaylist"></p></section>
+  <section id="past" hidden><div class="row"><h2>ผู้ชนะที่ผ่านมา</h2><button type="button" class="link" id="forget">ล้างประวัติ</button></div><ol id="log"></ol></section>
+ </form>
+ <main id="stage">
+  <canvas id="cv" role="img" aria-label="สนามวิ่งแข่งของตัวการ์ตูนสัตว์ แต่ละตัวลากป้ายชื่อ"></canvas>
+  <div id="tools"><button type="button" id="mute">ปิดเสียง</button><button type="button" id="skip" hidden>ข้ามไปเส้นชัย</button><button type="button" id="stop" hidden>ยกเลิก</button></div>
+  <div id="hud" hidden><b>กำลังนำ</b><ol id="top"></ol></div>
+  <div id="count" hidden></div>
+  <section id="win" role="dialog" aria-labelledby="title" hidden>
+   <canvas id="hero" width="400" height="380"></canvas>
+   <h2 id="title">ผู้ชนะคือ</h2><p id="name"></p><ol id="others"></ol>
+   <div class="btns"><button type="button" class="main" id="next">เอาผู้ชนะออก แล้วแข่งต่อ</button><button type="button" id="again">แข่งใหม่ครบทุกคน</button><button type="button" id="copy">คัดลอกผล</button><button type="button" id="back">กลับไปที่รายชื่อ</button></div>
+  </section>
+ </main>
+</div>
+
+<script id="logic">
+// ส่วนคำนวณล้วน ไม่แตะหน้าเว็บ (test.mjs ดึงส่วนนี้ไปทดสอบ)
+function parseNames(text) {
+  let rows = text.split(/\r?\n/);
+  if (rows.filter(r => r.trim()).length === 1) rows = text.split(/[,;\n]/);
+  return rows.map(r => r
+    .replace(/^\s*[\d๐-๙]{1,4}\t+(?=\s*\S)/, '')           // ช่องลำดับที่จาก Excel
+    .replace(/^\s*(?:[-•*]\s+|\(?[\d๐-๙]{1,4}[.)]\s*(?=[^\d\s]))/, '') // "1. " หรือ "- "
+    .replace(/\s+/g, ' ').trim()).filter(Boolean);
+}
+
+// สุ่มเลข 0..n-1 โดยทุกเลขมีโอกาสเท่ากัน
+function randomBelow(n) {
+  const top = Math.floor(2 ** 32 / n) * n, box = new Uint32Array(1);
+  do crypto.getRandomValues(box); while (box[0] >= top);
+  return box[0] % n;
+}
+
+function shuffled(n) {
+  const a = Array.from({ length: n }, (_, i) => i);
+  for (let i = n - 1; i > 0; i--) { const j = randomBelow(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+// สุ่มลำดับเข้าเส้นชัยก่อน แล้วให้แต่ละตัวมีจังหวะแซงกันแบบสุ่มระหว่างทาง
+function planRace(n, seconds) {
+  const order = shuffled(n), R = Math.random, q = Math.min(1, 16 / seconds); // q: แข่งนานแค่ไหน ระยะห่างบนจอก็เท่าเดิม แค่แซงกันบ่อยขึ้น
+  const second = .012 + R() * .012, last = n < 8 ? .07 : .11;
+  const late = Array.from({ length: Math.max(0, n - 2) }, () => second + .004 + R() * (last - second)).sort((a, b) => a - b);
+  const gaps = [0, second, ...late], plan = [];
+  order.forEach((who, rank) => plan[who] = {
+    rank, time: seconds + 16 * gaps[rank], q,
+    f1: (.8 + R() * .5) / q, p1: R() * 6.283, f2: (2 + R()) / q, p2: R() * 6.283,
+  });
+  return { order, plan };
+}
+
+// หน้าตาของคนที่ i: สัตว์ 12 ชนิด วนซ้ำเมื่อไหร่เปลี่ยนสีตัว หมวก แว่น (ไม่ซ้ำกันใน 2,016 คนแรก)
+function lookOf(i) {
+  const r = Math.floor(i / 12), kind = i % 12, mix = (v, n) => v && 1 + (v - 1 + kind) % n; // mix: สัตว์ที่ยืนติดกันได้คนละสีคนละหมวก
+  return { kind, tint: mix(r % 8, 7), hat: mix((r + Math.floor(r / 8)) % 7, 6), glasses: mix(r % 3, 2), scarf: (i + r) % 5 };
+}
+
+// ระยะทาง 0..1 เพิ่มขึ้นเสมอ และถึง 1 ตรงเวลาเข้าเส้นชัยพอดี
+function progress(r, t) {
+  const u = t / r.time;
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+  return u + r.q * Math.sin(Math.PI * u) * (.045 * Math.sin(6.283 * r.f1 * u + r.p1) + .02 * Math.sin(6.283 * r.f2 * u + r.p2));
+}
+</script>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const INK = '#3a2140', TAU = Math.PI * 2;
+const cv = $('cv'), g = cv.getContext('2d');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('namerace.' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('namerace.' + k, JSON.stringify(v)); } catch {} },
+};
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const noise = i => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
+
+/* ---------- ตัวการ์ตูน ---------- */
+const KINDS = [
+  { c: '#ff9f43', b: '#fff1d6', ear: 'point', tail: 'long', nose: 'cat', mark: 'stripe' },
+  { c: '#ffffff', b: '#ffe3ea', ear: 'long', tail: 'puff', nose: 'cat' },
+  { c: '#ffd93b', b: '#fff3b0', ear: 'tuft', tail: 'feather', nose: 'beak', limb: '#ff8c2e' },
+  { c: '#a9683c', b: '#f0cfa0', ear: 'round', tail: 'puff', nose: 'muzzle' },
+  { c: '#ff9ebb', b: '#ffd0dd', ear: 'fold', tail: 'curl', nose: 'pig' },
+  { c: '#6fcf5b', b: '#e4f9c4', ear: 'frog', tail: '', nose: 'frog' },
+  { c: '#3f5a8f', b: '#ffffff', ear: '', tail: 'feather', nose: 'beak', mark: 'mask', limb: '#ff9b2f' },
+  { c: '#f3d7a4', b: '#fff8e6', ear: 'flop', tail: 'long', nose: 'muzzle', dark: '#a8703f' },
+  { c: '#ffffff', b: '#ffffff', ear: 'round', tail: 'puff', nose: 'muzzle', mark: 'panda', dark: '#40384a', limb: '#40384a' },
+  { c: '#9db8e0', b: '#c8d9f2', ear: 'big', tail: 'long', nose: 'trunk' },
+  { c: '#35bfa8', b: '#d8f7d0', ear: 'spike', tail: 'dino', nose: 'frog', dark: '#ff7d5c' },
+  { c: '#f0622d', b: '#fff4e6', ear: 'point', tail: 'fox', nose: 'fox', mark: 'cheek' },
+];
+const SCARF = ['#e52e63', '#2f7de1', '#8c4fd6', '#12a28a', '#ff7a1a'];
+
+// สีตัวและสีท้องเมื่อสัตว์ซ้ำชนิด (ช่องแรกคือสีเดิมของสัตว์)
+const TINTS = [null, ['#c39cf2', '#efe2ff'], ['#ff8070', '#ffe0d6'], ['#7fe0c3', '#e4fff3'], ['#f57fc4', '#ffe0f2'], ['#6fc3f7', '#e0f4ff'], ['#c9dd55', '#f7fbd0'], ['#a9a6b8', '#ecebf2']];
+
+function drawLook(x, i, pose) {
+  const l = lookOf(i), k = KINDS[l.kind], t = TINTS[l.tint];
+  drawAnimal(x, t ? { ...k, c: t[0], b: t[1] } : k, pose, SCARF[l.scarf], l.hat, l.glasses, SCARF[(l.scarf + 2) % 5]);
+}
+
+// วาดหันขวา เท้าอยู่ที่ (0,0) สูงราว 100 หน่วย
+function drawAnimal(x, k, pose, scarf, hat = 0, glasses = 0, hatColor = scarf) {
+  const run = typeof pose === 'number', a = run ? pose / 8 * TAU : 0, s = run ? Math.sin(a) : 0;
+  const up = run ? -Math.abs(Math.cos(a)) * 6 : 0, limb = k.limb || k.c, dark = k.dark || k.c;
+  x.lineWidth = 3.2; x.lineJoin = x.lineCap = 'round'; x.strokeStyle = INK;
+  const blob = (fill, fn, line = true) => { x.beginPath(); fn(); x.fillStyle = fill; x.fill(); if (line) x.stroke(); };
+  const oval = (fill, cx, cy, rx, ry, rot = 0, line = true) => blob(fill, () => x.ellipse(cx, cy, rx, ry, rot, 0, TAU), line);
+  const stick = (fill, x1, y1, x2, y2, w) => {
+    x.beginPath(); x.moveTo(x1, y1); x.lineTo(x2, y2);
+    x.lineWidth = w + 6; x.strokeStyle = INK; x.stroke(); x.lineWidth = w; x.strokeStyle = fill; x.stroke();
+    x.lineWidth = 3.2; x.strokeStyle = INK;
+  };
+  const leg = v => stick(limb, 0 + v * 3, -16 + up, v * 19 + 3, -5 - Math.max(0, -v) * 9, 9);
+  const arm = v => pose === 'cheer' ? stick(limb, v * 14, -32, v * 30 + 4, -58, 7) : stick(limb, 2, -32 + up, 2 + v * 21, -25 + up - Math.abs(v) * 5, 7);
+
+  if (pose === 'cheer') arm(-1); else arm(run ? -s : .5);
+  leg(run ? -s : -.4);
+  x.save(); x.translate(0, up);
+  // หาง
+  const w = s * 5;
+  if (k.tail === 'long') { x.beginPath(); x.moveTo(-17, -22); x.quadraticCurveTo(-42, -22, -40, -48 + w); x.lineWidth = 12; x.stroke(); x.lineWidth = 6; x.strokeStyle = k.c; x.stroke(); x.lineWidth = 3.2; x.strokeStyle = INK; }
+  if (k.tail === 'puff') oval(k.mark === 'panda' ? '#fff' : k.b, -23, -22, 9, 9);
+  if (k.tail === 'feather') blob(k.c, () => { x.moveTo(-14, -34); x.lineTo(-38, -36 + w); x.lineTo(-18, -14); x.closePath(); });
+  if (k.tail === 'curl') { x.beginPath(); x.arc(-26, -27, 6, 0, 5); x.lineWidth = 4; x.stroke(); x.lineWidth = 3.2; }
+  if (k.tail === 'dino') blob(k.c, () => { x.moveTo(-8, -40); x.quadraticCurveTo(-30, -26, -52, -34 + w); x.quadraticCurveTo(-36, -8, -8, -10); x.closePath(); });
+  if (k.tail === 'fox') {
+    blob(k.c, () => { x.moveTo(-14, -20); x.quadraticCurveTo(-34, -4, -54, -34 + w); x.quadraticCurveTo(-36, -48, -14, -30); x.closePath(); });
+    oval('#fff4e6', -46, -32 + w, 7, 6, .6, false);
+  }
+  // หูที่อยู่หลังหัว
+  if (k.ear === 'big') { oval(k.c, -22, -62, 21, 24); oval('#ffc4d2', -21, -61, 13, 16, 0, false); }
+  if (k.ear === 'long') for (const [ex, r] of [[-6, -.3], [14, .05]]) { oval(k.c, ex - s * 2, -102, 8, 22, r - s * .08); oval('#ffb3c7', ex - s * 2, -101, 3.5, 15, r - s * .08, false); }
+  if (k.ear === 'round') for (const ex of [-16, 28]) { oval(dark, ex, -87, 11, 11); if (!k.mark) oval(k.b, ex, -86, 5.5, 5.5, 0, false); }
+  if (k.ear === 'point') for (const ex of [-12, 24]) {
+    blob(k.c, () => { x.moveTo(ex - 14, -78); x.quadraticCurveTo(ex - 9, -100, ex - 3, -108); x.quadraticCurveTo(ex + 11, -96, ex + 13, -80); x.closePath(); });
+    blob('#ffb3c0', () => { x.moveTo(ex - 6, -84); x.lineTo(ex - 2, -99); x.lineTo(ex + 6, -86); x.closePath(); }, false);
+  }
+  if (k.ear === 'spike') for (const [sx, sy, r] of [[-26, -66, -1.3], [-20, -83, -.8], [-4, -93, -.2]]) { x.save(); x.translate(sx, sy); x.rotate(r); blob(dark, () => { x.moveTo(-9, 4); x.lineTo(0, -15); x.lineTo(9, 4); x.closePath(); }); x.restore(); }
+  if (k.ear === 'tuft') for (const r of [-.5, 0, .5]) oval(k.c, 4 + r * 16, -97, 4, 9, r);
+  if (k.ear === 'frog') for (const ex of [-6, 24]) oval(k.c, ex, -86, 12, 12);
+  // ตัว
+  oval(k.mark === 'panda' ? dark : k.c, 0, -27, 21, 20);
+  oval(k.b, 7, -24, 13, 14, 0, false);
+  // หัว
+  oval(k.c, 6, -63, 34, 29);
+  x.save(); x.beginPath(); x.ellipse(6, -63, 32.4, 27.4, 0, 0, TAU); x.clip();
+  x.fillStyle = 'rgba(58,33,64,.09)'; x.beginPath(); x.rect(-40, -100, 90, 80); x.ellipse(12, -70, 36, 31, 0, 0, TAU, true); x.fill();
+  if (k.mark === 'mask') { oval('#fff', 12, -60, 14, 18, 0, false); oval('#fff', 29, -60, 13, 18, 0, false); }
+  if (k.mark === 'cheek') oval(k.b, 24, -42, 32, 17, 0, false);
+  if (k.mark === 'stripe') for (const sx of [-4, 6, 16]) { x.beginPath(); x.moveTo(sx, -94); x.lineTo(sx + 1, -82); x.strokeStyle = 'rgba(120,50,0,.4)'; x.lineWidth = 5; x.stroke(); }
+  if (k.mark === 'panda') { oval(dark, 9, -65, 9, 11, .3, false); oval(dark, 31, -65, 8, 11, -.3, false); }
+  x.restore(); x.strokeStyle = INK; x.lineWidth = 3.2;
+  // หูที่อยู่หน้าหัว
+  if (k.ear === 'flop') oval(dark, -21, -61, 10, 21, .25 + s * .12);
+  if (k.ear === 'fold') for (const ex of [-10, 25]) blob(k.c, () => { x.moveTo(ex - 11, -84); x.lineTo(ex + 1, -99); x.lineTo(ex + 11, -83); x.quadraticCurveTo(ex, -78, ex - 11, -84); });
+  // หน้า
+  const ey = k.ear === 'frog' ? -86 : -66, eyes = k.ear === 'frog' ? [-3, 27] : [10, 31];
+  for (const ex of eyes) {
+    if (pose === 'cheer' && k.mark !== 'panda') { x.beginPath(); x.arc(ex, ey + 2, 5, Math.PI, 0); x.lineWidth = 3.6; x.stroke(); x.lineWidth = 3.2; continue; }
+    if (k.mark === 'panda') oval('#fff', ex, ey, 5.6, 6.4, 0, false);
+    oval(INK, ex, ey, 4.6, 5.8, 0, false); oval('#fff', ex + 1.6, ey - 2.2, 1.8, 2, 0, false);
+  }
+  x.globalAlpha = .55; oval('#ff6f91', 1, -53, 5.5, 3.6, 0, false); if (k.nose !== 'trunk') oval('#ff6f91', 36, -53, 3.6, 3.4, 0, false); x.globalAlpha = 1;
+  const smile = (mx, my, r) => blob('#a8264b', () => { x.arc(mx, my, r, 0, Math.PI); x.closePath(); });
+  if (k.nose === 'cat' || k.nose === 'fox') { smile(22, -52, 5); oval(k.nose === 'fox' ? INK : '#ff7d9c', 23, -57, 3.6, 2.6, 0, false); }
+  if (k.nose === 'muzzle') { oval(k.b, 23, -52, 12, 9.5); oval(INK, 25, -57, 4.4, 3.2, 0, false); x.beginPath(); x.arc(23, -52, 4, .2, 2.9); x.stroke(); }
+  if (k.nose === 'pig') { smile(20, -46, 4.5); oval('#ff7da3', 23, -56, 9, 7); oval(INK, 20, -56, 1.6, 2.6, 0, false); oval(INK, 26.5, -56, 1.6, 2.6, 0, false); }
+  if (k.nose === 'frog') { x.beginPath(); x.arc(20, -60, 13, .35, 2.6); x.stroke(); }
+  if (k.nose === 'beak') { blob('#ff8c2e', () => { x.moveTo(15, -57); x.quadraticCurveTo(30, -66, 42, -55); x.quadraticCurveTo(28, -44, 15, -57); }); x.beginPath(); x.moveTo(18, -55); x.lineTo(38, -55); x.lineWidth = 2; x.stroke(); x.lineWidth = 3.2; }
+  if (k.nose === 'trunk') { x.beginPath(); x.moveTo(27, -54); x.quadraticCurveTo(48, -48, 47, -64 + w); x.lineWidth = 17; x.stroke(); x.lineWidth = 11; x.strokeStyle = k.c; x.stroke(); x.strokeStyle = INK; x.lineWidth = 3.2; smile(14, -47, 4.5); }
+  // แว่นตา
+  if (glasses) {
+    const [e1, e2] = eyes, dark = glasses === 2; x.lineWidth = dark ? 3 : 3.6; x.strokeStyle = dark ? INK : hatColor;
+    x.beginPath(); x.moveTo(e1 - 9, ey); x.lineTo(e1 - 24, ey - 3); x.moveTo(e1 + 8, ey - 1); x.lineTo(e2 - 8, ey - 1); x.stroke();
+    for (const ex of [e1, e2]) {
+      x.beginPath(); if (dark) x.roundRect(ex - 10, ey - 7, 19, 14, [3, 3, 8, 8]); else x.arc(ex, ey, 9.5, 0, TAU);
+      x.fillStyle = dark ? '#2a1830' : 'rgba(255,255,255,.3)'; x.fill(); x.stroke();
+      if (dark) { x.beginPath(); x.moveTo(ex - 5, ey - 3); x.lineTo(ex - 1, ey - 3); x.strokeStyle = '#fff'; x.stroke(); x.strokeStyle = INK; }
+    }
+    x.strokeStyle = INK; x.lineWidth = 3.2;
+  }
+  // หมวกและเครื่องประดับหัว
+  if (hat) {
+    x.save(); x.translate(4, k.ear === 'frog' ? -96 : -88); x.rotate(-.08);
+    if (hat === 1) { blob(hatColor, () => { x.moveTo(-20, 2); x.bezierCurveTo(-20, -24, 18, -24, 19, 2); x.closePath(); }); blob('#fff', () => x.roundRect(10, -3, 28, 7, 4)); }
+    if (hat === 2) { blob(hatColor, () => { x.moveTo(-15, 2); x.lineTo(1, -31); x.lineTo(16, 2); x.closePath(); }); x.beginPath(); x.moveTo(-10, -8); x.lineTo(12, -5); x.moveTo(-5, -18); x.lineTo(7, -17); x.strokeStyle = '#fff'; x.stroke(); x.strokeStyle = INK; oval('#ffd23f', 1, -32, 5, 5); }
+    if (hat === 3) { blob('#40384a', () => x.roundRect(-14, -27, 28, 28, 3)); x.fillStyle = hatColor; x.fillRect(-12.5, -9, 25, 7); blob('#40384a', () => x.roundRect(-24, -2, 48, 7, 3)); }
+    if (hat === 4) { blob(hatColor, () => { x.moveTo(-22, 0); x.bezierCurveTo(-22, -28, 21, -28, 21, 0); x.closePath(); }); blob('#fff', () => x.roundRect(-25, -4, 50, 10, 5)); oval('#fff', 0, -24, 7, 7); }
+    if (hat === 5) { for (let q = 0; q < 5; q++) oval(hatColor, -14 + Math.cos(q * 1.257) * 8, 2 + Math.sin(q * 1.257) * 8, 6, 6); oval('#ffd23f', -14, 2, 5, 5); }
+    if (hat === 6) { for (const e of [-1, 1]) blob(hatColor, () => { x.moveTo(0, -2); x.lineTo(e * 20, -14); x.quadraticCurveTo(e * 25, -2, e * 20, 9); x.closePath(); }); oval('#fff', 0, -2, 5.5, 5.5); }
+    x.restore();
+  }
+  // ผ้าพันคอ
+  blob(scarf, () => { x.moveTo(-15, -41); x.quadraticCurveTo(4, -30, 24, -39); x.lineTo(23, -32); x.quadraticCurveTo(4, -22, -17, -34); x.closePath(); });
+  x.restore();
+  leg(run ? s : .4);
+  arm(run ? s : pose === 'cheer' ? 1 : -.3);
+}
+
+const cache = new Map();
+let size = 80, dpr = 1, cols = 1, cw = 800;
+function sprite(i, pose) {
+  const key = i + '|' + pose;
+  let c = cache.get(key);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = c.height = Math.ceil(size * 1.5 * dpr);
+    const x = c.getContext('2d'), k = c.width / 140; x.scale(k, k); x.translate(66, 132);
+    drawLook(x, i, pose); cache.set(key, c);
+  }
+  return c;
+}
+
+/* ---------- สถานะ ---------- */
+let names = [], mode = 'idle', t = 0, clock = 0, cam = 0, race = null, W = 800, H = 600;
+let start = 200, track = 3000, top0 = 200, rows = 1, rowH = 60, font = 16, winners = [], done = 0, doneAt = 0, bits = [], timers = [], labels = [], muted = store.get('muted', false);
+const SAMPLE = ['ส้มโอ', 'ใบเตย', 'ข้าวปั้น', 'น้ำตาล', 'ต้นกล้า', 'มะนาว', 'ปลาทู', 'ฟ้าใส'];
+
+// ทุกคนมีเลนของตัวเอง คนเยอะแบ่งเป็นหลายสนามข้างกัน (cols) ป้ายสูงไม่เกินเลน จึงไม่มีทางทับกัน
+const FACE = 'Mitr,"Leelawadee UI",Tahoma,sans-serif', LEAD = .74;
+function layout() {
+  const r = $('stage').getBoundingClientRect();
+  W = Math.max(280, r.width); H = Math.max(220, r.height); dpr = Math.min(devicePixelRatio || 1, 2);
+  cv.width = W * dpr; cv.height = H * dpr;
+  const n = Math.max(1, names.length), crowd = n > 12, live = document.body.classList.contains('live');
+  $('hud').classList.toggle('slim', crowd);
+  const y0 = Math.max(H * (crowd ? .16 : .42), crowd && live ? (W <= 760 ? 142 : 104) : 0), room = H * (crowd ? .985 : .95) - y0;
+  g.font = '600 100px ' + FACE;
+  const wide = names.map(s => g.measureText(s).width / 100), usual = [...wide].sort((a, b) => a - b)[Math.floor((n - 1) * .9)] || 1;
+  let best = 0;
+  for (let c = 1; c <= Math.min(n, 24) && best < 22; c++) {
+    const size = Math.min(32, Math.min(room / Math.ceil(n / c), 110) * .7, W / c * .46 / (usual + .9));
+    if (size > best * 1.06) { best = size; cols = c; }
+  }
+  font = best; cw = W / cols; rows = Math.ceil(n / cols);
+  rowH = Math.min(room / rows, 110); top0 = y0 + (room - rowH * rows) / 2;
+  size = Math.min(125, cw * .18, Math.max(rowH * 1.35, 20));
+  labels = wide.map(w => {
+    const most = cw * .46 - font * .9, f = font * clamp(most / (w * font), .7, 1); // ชื่อยาวย่อตัวอักษรลง ไม่ตัดชื่อทิ้ง
+    return { f, w: Math.min(w * f, most) + font * .9 };
+  });
+  start = Math.max(0, ...labels.map(l => l.w)) + size * .42 + 6;
+  track = cw * .36 * (race ? race.seconds : 16);
+  cache.clear();
+}
+const rowY = i => top0 + (i % rows + .8) * rowH;
+
+/* ---------- ฉาก ---------- */
+function hills(speed, base, amp, step, color, seed) {
+  const off = cam * speed; g.fillStyle = color; g.beginPath(); g.moveTo(0, H);
+  for (let px = 0; px <= W + 12; px += 12) { const q = (px + off) / step; g.lineTo(px, base - amp * (.5 + .32 * Math.sin(q + seed) + .18 * Math.sin(q * 2.3 + seed * 2))); }
+  g.lineTo(W, H); g.fill();
+}
+function each(speed, gap, fn) { const off = cam * speed; for (let i = Math.floor(off / gap) - 1; i * gap - off < W + gap; i++) fn(i * gap - off, i); }
+
+function scene() {
+  const y0 = top0 - 4, y1 = top0 + rowH * rows + 6, fence = y0 - 6, u = clamp(H / 700, .55, 1.3);
+  const sky = g.createLinearGradient(0, 0, 0, y0); sky.addColorStop(0, '#5cc1f0'); sky.addColorStop(1, '#d6f3f7');
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#fff2ad'; g.beginPath(); g.arc(W * .5, y0 * .3, 46 * u, 0, TAU); g.fill();
+  g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(W * .5, y0 * .3, 34 * u, 0, TAU); g.fill();
+  each(.06, 330 * u, (x, i) => {
+    const y = y0 * (.14 + noise(i) * .3), s = u * (.7 + noise(i + 9) * .6); g.fillStyle = '#fff'; g.beginPath();
+    for (const [cx, cy, r] of [[0, 0, 24], [28, -12, 30], [60, -2, 24], [30, 6, 22]]) { g.moveTo(x + (cx + r) * s, y + cy * s); g.arc(x + cx * s, y + cy * s, r * s, 0, TAU); } g.fill();
+  });
+  hills(.12, y0 * .98, y0 * .42, 210 * u, '#a5dfc0', 1);
+  hills(.25, y0 * 1.02, y0 * .3, 130 * u, '#74cb8b', 4);
+  each(.4, 150 * u, (x, i) => {
+    const s = u * (.75 + noise(i) * .5), y = fence - 8; x += noise(i + 3) * 70;
+    g.fillStyle = '#8d5a3b'; g.fillRect(x - 5 * s, y - 50 * s, 10 * s, 50 * s);
+    g.fillStyle = '#2f9e62'; g.beginPath(); g.arc(x, y - 78 * s, 36 * s, 0, TAU); g.fill();
+    g.fillStyle = '#4dbb75'; g.beginPath(); g.arc(x + 7 * s, y - 86 * s, 25 * s, 0, TAU); g.fill();
+  });
+  // กองเชียร์หลังรั้ว
+  const loud = mode === 'run' || mode === 'done';
+  each(1, 44 * u, (x, i) => {
+    if (noise(i * 3) < .22) return;
+    const hop = calm ? 0 : Math.abs(Math.sin(clock * (loud ? 7 : 2) + noise(i) * 6)) * (loud ? 9 : 3) * u, y = fence - 22 * u - hop, r = 14 * u, k = KINDS[Math.floor(noise(i + 40) * KINDS.length)];
+    g.fillStyle = k.c; g.strokeStyle = INK; g.lineWidth = 2 * u;
+    for (const e of [-1, 1]) { g.beginPath(); g.arc(x + e * 10 * u, y - 11 * u, 5 * u, 0, TAU); g.fill(); g.stroke(); }
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.stroke();
+    g.fillStyle = INK; for (const e of [-1, 1]) { g.beginPath(); g.arc(x + e * 5 * u, y - u, 2 * u, 0, TAU); g.fill(); }
+    g.beginPath(); g.arc(x, y + 3 * u, 3.5 * u, 0, Math.PI); g.fill();
+  });
+  g.fillStyle = '#fffdf5'; g.fillRect(0, fence - 20 * u, W, 22 * u);
+  each(1, 90 * u, (x, i) => { g.fillStyle = ['#e52e63', '#2f7de1', '#ffd23f', '#12a28a'][((i % 4) + 4) % 4]; g.fillRect(x, fence - 20 * u, 45 * u, 22 * u); });
+  g.fillStyle = INK; g.fillRect(0, fence + 1, W, 3);
+  // ลู่วิ่ง
+  g.fillStyle = '#58b85c'; g.fillRect(0, y0, W, H - y0);
+  g.fillStyle = '#ee9a63'; g.fillRect(0, y0, W, y1 - y0);
+  g.fillStyle = '#f3a872'; for (let r = 0; r < rows; r += 2) g.fillRect(0, top0 + r * rowH, W, rowH);
+  if (rowH > 30) { g.fillStyle = 'rgba(255,255,255,.65)'; each(1, 80, x => { for (let r = 1; r < rows; r++) g.fillRect(x, top0 + r * rowH - 1.5, 44, 3); }); }
+  g.fillStyle = '#fff'; g.fillRect(0, y0, W, 4); g.fillRect(0, y1 - 4, W, 4);
+  each(1, 70, (x, i) => { const y = y1 + 8 + noise(i) * Math.max(4, H - y1 - 14); g.fillStyle = noise(i + 5) > .5 ? '#fff' : '#ffd23f'; for (let q = 0; q < 5; q++) { g.beginPath(); g.arc(x + Math.cos(q * 1.257) * 4, y + Math.sin(q * 1.257) * 4, 3, 0, TAU); g.fill(); } g.fillStyle = '#e52e63'; g.beginPath(); g.arc(x, y, 2.4, 0, TAU); g.fill(); });
+  // เส้นเริ่มและเส้นชัย
+  const nose = size * .3, v = u * Math.min(1, cw / 420);
+  for (let c = 0; c < cols; c++) {
+    const left = c * cw, sx = start + nose - cam, fx = start + track + nose - cam;
+    if (sx > 0) { g.fillStyle = '#fff'; g.fillRect(left + sx, y0, Math.min(8, cw * .02), y1 - y0); }
+    if (fx < cw - 4) {
+      const q = clamp(rowH / 3, 4, Math.min(16, cw * .02 + 3)); for (let r = 0; r * q < y1 - y0; r++) for (let k = 0; k < 3; k++) { g.fillStyle = (r + k) % 2 ? '#fff' : INK; g.fillRect(left + fx + k * q, y0 + r * q, q, Math.min(q, y1 - y0 - r * q)); }
+      const px = left + fx + q * 1.5, bw = 150 * v, bh = 42 * v, py = Math.max(y0 - 90 * v, bh / 2 + 4);
+      g.fillStyle = INK; g.fillRect(px - 4 * v, py, 8 * v, y0 - py + 4);
+      g.fillStyle = '#e52e63'; g.strokeStyle = INK; g.lineWidth = 4 * v; g.beginPath(); g.roundRect(px - bw / 2, py - bh / 2, bw, bh, 12 * v); g.fill(); g.stroke();
+      g.fillStyle = '#fff'; g.font = `600 ${24 * v}px ${FACE}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('เส้นชัย', px, py + v);
+    }
+    if (c) { g.fillStyle = INK; g.fillRect(left - 3, y0, 6, y1 - y0); g.fillStyle = '#fff'; g.fillRect(left - 1, y0, 2, y1 - y0); }
+  }
+}
+
+/* ---------- นักวิ่ง ---------- */
+function place(i) {
+  if (!race) return { p: 0, over: 0, x: start };
+  const r = race.plan[i], p = progress(r, t), over = Math.max(0, t - r.time);
+  return { p, over, x: start + p * track + cw * .1 * (1 - Math.exp(-over * 2.2)) };
+}
+// กล้องตามตัวนำ ตัวที่ตามหลังถูกบีบระยะให้อยู่ในจอเสมอ แต่ยังแตะเส้นชัยตรงเวลา
+let anchor = 0;
+function aim(all) { anchor = Math.min(start + track, Math.max(...all.map(a => a.x))); cam = Math.max(0, anchor - cw * LEAD); }
+function onScreen(x) { const gap = anchor - x, most = Math.max(1, anchor - cam - start); return (gap > 0 ? anchor - most * (1 - Math.exp(-gap / most)) : x) - cam; }
+
+function runners(all) {
+  const ranked = [...all].sort((a, b) => race ? (b.p - a.p) || (race.plan[a.i].rank - race.plan[b.i].rank) : a.i - b.i);
+  const lead = race && t > .6 ? ranked[0].i : -1, order = [...all].sort((a, b) => a.y - b.y), wall = [];
+  for (const a of order) {
+    const x = a.sx = Math.floor(a.i / rows) * cw + onScreen(a.x);
+    const moving = race && t > 0 && a.over <= 1.3;
+    const pose = moving ? Math.floor(((a.x / (size * 1.15)) % 1 + noise(a.i)) * 8) % 8 : a.over > 1.3 && race.plan[a.i].rank < race.k ? 'cheer' : 'stand';
+    const hop = moving || calm ? 0 : Math.abs(Math.sin(clock * (pose === 'cheer' ? 7 : 3) + noise(a.i) * 6)) * size * (pose === 'cheer' ? .2 : .05);
+    g.fillStyle = 'rgba(90,40,30,.28)'; g.beginPath(); g.ellipse(x, a.y, size * .3, size * .07, 0, 0, TAU); g.fill();
+    if (moving && !calm) { g.fillStyle = 'rgba(255,240,220,.8)'; for (let q = 0; q < 3; q++) { const f = (clock * 3 + q / 3 + noise(a.i)) % 1; g.beginPath(); g.arc(x - size * (.25 + f * .35), a.y - f * size * .12, size * .07 * (1 - f), 0, TAU); g.fill(); } }
+    const d = size * 1.5; g.drawImage(sprite(a.i, pose), x - d * 66 / 140, a.y - d * 132 / 140 - hop, d, d);
+    if (a.i === lead) crown(g, x + size * .06, a.y - size * 1.2 - hop, size * .2);
+  }
+  // ป้ายชื่อวาดทับตัวการ์ตูนทุกตัว และวาดครบทุกคน
+  g.textAlign = 'right'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  for (const a of order) {
+    const l = labels[a.i], h = Math.min(font * 1.36, rowH - 1), rx = a.sx - size * .42, ly = a.y - rowH * .3, wave = calm || rowH < 40 ? 0 : Math.sin(clock * 8 + a.i) * 2, notch = font * .28;
+    g.strokeStyle = INK; g.lineWidth = clamp(font / 9, 1, 3);
+    g.beginPath(); g.moveTo(rx, ly); g.lineTo(a.sx - size * .2, ly); g.stroke();
+    g.beginPath(); g.moveTo(rx, ly - h / 2); g.lineTo(rx - l.w, ly - h / 2 + wave); g.lineTo(rx - l.w + notch, ly + wave); g.lineTo(rx - l.w, ly + h / 2 + wave); g.lineTo(rx, ly + h / 2); g.closePath();
+    g.fillStyle = a.i === lead ? '#ffd23f' : '#fff'; g.fill(); g.stroke();
+    g.fillStyle = '#14060f'; g.font = `600 ${l.f}px ${FACE}`; g.fillText(names[a.i], rx - font * .28, ly + font * .04, l.w - font * .85);
+    wall.push({ x1: rx - l.w, x2: rx, y1: ly - h / 2, y2: ly + h / 2 });
+  }
+  cv.wall = wall; // ให้การทดสอบวัดว่าป้ายครบ ไม่ทับกัน ไม่ตกจอ
+  return ranked;
+}
+function crown(x, cx, cy, s) {
+  x.beginPath(); x.moveTo(cx - s, cy); x.lineTo(cx - s * 1.1, cy - s); x.lineTo(cx - s * .45, cy - s * .5); x.lineTo(cx, cy - s * 1.25); x.lineTo(cx + s * .45, cy - s * .5); x.lineTo(cx + s * 1.1, cy - s); x.lineTo(cx + s, cy); x.closePath();
+  x.fillStyle = '#ffd23f'; x.strokeStyle = INK; x.lineWidth = Math.max(1.5, s * .14); x.lineJoin = 'round'; x.fill(); x.stroke();
+}
+
+/* ---------- เสียง (สังเคราะห์เอง) ---------- */
+let ac = null, step = 0;
+function beep(f, at = 0, len = .12, type = 'triangle', vol = .16) {
+  if (muted || !ac) return;
+  const o = ac.createOscillator(), v = ac.createGain(), s = ac.currentTime + at;
+  o.type = type; o.frequency.setValueAtTime(f, s); v.gain.setValueAtTime(vol, s); v.gain.exponentialRampToValueAtTime(.001, s + len);
+  o.connect(v).connect(ac.destination); o.start(s); o.stop(s + len);
+}
+const TUNE = [523, 659, 784, 659, 587, 698, 880, 698, 523, 659, 784, 1047, 988, 784, 587, 784];
+const fanfare = () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => beep(f, i * .13, .3, 'square', .07));
+
+/* ---------- วงรอบ ---------- */
+const SLOW = calm ? 0 : .8; // ช่วงภาพช้าก่อนเข้าเส้นชัย เดินครึ่งความเร็ว
+let before = 0, hudAt = 0;
+function frame(now) {
+  const real = Math.min(1.5, (now - before) / 1000 || 0), dt = Math.min(.05, real); before = now; clock += dt; // real: เวลาแข่งเดินตามนาฬิกาจริงแม้เครื่องวาดช้า
+  if (mode === 'run' || mode === 'done') {
+    const slow = !calm && t > race.seconds - SLOW && t < race.seconds;
+    t += real * (slow ? .5 : 1);
+  }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); 
+  const all = names.map((_, i) => ({ i, y: rowY(i), ...place(i) }));
+  if (all.length) aim(all);
+  scene();
+  const ranked = all.length ? runners(all) : [];
+  if (mode === 'run') {
+    if (t > step * .17) { beep(TUNE[step % 16] / 2, 0, .12, 'triangle', .1); if (step % 2 === 0) beep(90, 0, .06, 'sine', .22); step++; }
+    if (now - hudAt > 200) { hudAt = now; $('top').replaceChildren(...ranked.slice(0, names.length > 12 ? 3 : 5).map((a, i) => { const li = document.createElement('li'); li.textContent = `${i + 1}. ${names[a.i]}`; return li; })); }
+    const k = race.k;
+    while (done < k && t >= race.plan[race.order[done]].time) { done++; doneAt = t; fanfare(); burst(); }
+    if (done >= k) { mode = 'done'; $('skip').hidden = true; }
+  }
+  if (mode === 'done' && $('win').hidden && t > doneAt + 1.9) showWin();
+  if (bits.length) {
+    for (const b of bits) { b.vy += 500 * dt; b.vx *= .985; b.x += b.vx * dt; b.y += Math.min(b.vy, 170) * dt; b.r += b.s * dt; g.save(); g.translate(b.x, b.y); g.rotate(b.r); g.fillStyle = b.c; g.fillRect(-5, -3, 10, 6 * Math.abs(Math.cos(b.r * 2)) + 1); g.restore(); }
+    bits = bits.filter(b => b.y < H + 20);
+  }
+  if (!$('win').hidden) hero();
+  requestAnimationFrame(frame);
+}
+function burst() { if (!calm) for (let i = 0; i < 110; i++) bits.push({ x: W * .66, y: top0 - 40, vx: (Math.random() - .5) * 900, vy: -200 - Math.random() * 420, r: Math.random() * 6, s: (Math.random() - .5) * 12, c: SCARF[i % 5] }); }
+function hero() {
+  const x = $('hero').getContext('2d'), hop = calm ? 0 : Math.abs(Math.sin(clock * 5)) * 18, i = winners[0];
+  x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, 400, 380); x.translate(185, 365); x.scale(2.45, 2.45);
+  x.fillStyle = 'rgba(58,33,64,.2)'; x.beginPath(); x.ellipse(2, -1, 30 - hop * .4, 5, 0, 0, TAU); x.fill();
+  x.translate(0, -hop); drawLook(x, i, 'cheer');
+}
+
+/* ---------- ควบคุม ---------- */
+// fresh: ลำดับในรายชื่อของผู้ชนะรอบล่าสุดที่ยังไม่ได้เอาออก
+let fresh = [];
+function dropWinners() {
+  const gone = new Set(fresh);
+  store.set('out', [...store.get('out', []), ...fresh.map(i => names[i])]);
+  $('names').value = names.filter((_, i) => !gone.has(i)).join('\n'); fresh = []; race = null; read();
+}
+function read() {
+  const list = parseNames($('names').value), extra = list.length - new Set(list).size;
+  names = list; store.set('names', $('names').value);
+  $('msg').textContent = list.length < 2 ? 'ใส่อย่างน้อย 2 ชื่อ' : `${list.length} คน` + (extra ? ` มีชื่อซ้ำ ${extra} รายการ` : '') + ($('names').value === SAMPLE.join('\n') ? ' (รายชื่อตัวอย่าง)' : '');
+  $('dedupe').hidden = !extra; $('go').disabled = names.length < 2; $('many').max = Math.max(1, names.length);
+  const out = store.get('out', []);
+  $('drop').hidden = !fresh.length; $('drop').textContent = 'เอาผู้ชนะออก: ' + fresh.map(i => names[i]).join(', ');
+  $('away').hidden = !out.length; $('awayn').textContent = `ชนะแล้ว ไม่ลงแข่ง ${out.length} คน`; $('awaylist').textContent = out.join(', ');
+  layout();
+}
+function begin() {
+  if (names.length < 2) return leave();
+  try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {}
+  timers.forEach(clearTimeout); timers = [];
+  const seconds = +$('long').value - SLOW, k = clamp(Math.floor(+$('many').value) || 1, 1, names.length);
+  $('many').value = k;
+  race = { seconds, k, ...planRace(names.length, seconds) };
+  winners = race.order.slice(0, k); done = 0; t = 0; step = 0; cam = 0; bits = []; mode = 'ready';
+  document.body.classList.add('live'); $('win').hidden = true; $('hud').hidden = true; $('skip').hidden = true; $('stop').hidden = false; $('stop').focus();
+  layout();
+  ['3', '2', '1', 'ไป!'].forEach((s, i) => timers.push(setTimeout(() => {
+    $('count').hidden = false; $('count').textContent = s; beep(i < 3 ? 440 : 880, 0, i < 3 ? .2 : .5, 'square', .1);
+    if (i === 3) { mode = 'run'; $('hud').hidden = false; $('skip').hidden = false; }
+  }, i * 800)));
+  timers.push(setTimeout(() => $('count').hidden = true, 3100));
+}
+function showWin() {
+  $('win').hidden = false; $('hud').hidden = true; $('stop').hidden = true;
+  $('title').textContent = race.k > 1 ? 'อันดับ 1 คือ' : 'ผู้ชนะคือ'; $('name').textContent = names[winners[0]];
+  $('others').replaceChildren(...winners.slice(1).map((w, i) => { const li = document.createElement('li'); li.textContent = `อันดับ ${i + 2} ${names[w]}`; return li; }));
+  $('next').disabled = names.length - race.k < 2; $('copy').textContent = 'คัดลอกผล';
+  const past = store.get('past', []); past.unshift(winners.map(w => names[w]).join(', ')); store.set('past', past.slice(0, 50)); showPast(); fresh = winners.slice(); ($('next').disabled ? $('back') : $('next')).focus();
+}
+function showPast() {
+  const past = store.get('past', []); $('past').hidden = !past.length;
+  $('log').replaceChildren(...past.map(s => { const li = document.createElement('li'); li.textContent = s; return li; }));
+}
+function leave() {
+  timers.forEach(clearTimeout); timers = []; race = null; mode = 'idle'; t = 0; cam = 0; bits = [];
+  document.body.classList.remove('live'); for (const id of ['win', 'hud', 'skip', 'stop', 'count']) $(id).hidden = true; read(); $('go').focus();
+}
+async function copy() {
+  const s = winners.map((w, i) => race.k > 1 ? `${i + 1}. ${names[w]}` : names[w]).join('\n');
+  try { await navigator.clipboard.writeText(s); $('copy').textContent = 'คัดลอกแล้ว'; } catch { $('copy').textContent = 'คัดลอกไม่ได้'; }
+}
+$('panel').onsubmit = e => { e.preventDefault(); begin(); };
+$('names').oninput = () => { fresh = []; read(); };
+$('clear').onclick = () => { $('names').value = ''; fresh = []; store.set('out', []); read(); $('names').focus(); };
+$('dedupe').onclick = () => { $('names').value = [...new Set(parseNames($('names').value))].join('\n'); fresh = []; read(); };
+$('forget').onclick = () => { store.set('past', []); showPast(); };
+$('again').onclick = begin; $('back').onclick = leave; $('stop').onclick = leave; $('copy').onclick = copy;
+$('next').onclick = () => { dropWinners(); begin(); };
+$('drop').onclick = () => { dropWinners(); $('go').focus(); };
+$('bring').onclick = () => { $('names').value = [...names, ...store.get('out', [])].join('\n'); store.set('out', []); fresh = []; read(); };
+$('skip').onclick = () => { t = Math.max(t, race.seconds - 2); $('skip').hidden = true; $('stop').focus(); };
+const showMute = () => $('mute').textContent = muted ? 'เปิดเสียง' : 'ปิดเสียง';
+$('mute').onclick = () => { muted = !muted; store.set('muted', muted); showMute(); };
+addEventListener('keydown', e => { if (e.key === 'Escape' && mode !== 'idle') leave(); });
+$('many').value = store.get('many', 1); $('long').value = store.get('long', '30'); if (!$('long').value) $('long').value = '30';
+for (const id of ['many', 'long']) $(id).onchange = () => store.set(id, $(id).value);
+$('names').value = store.get('names', '') || SAMPLE.join('\n');
+showMute(); showPast(); read();
+const watch = new ResizeObserver(layout); watch.observe($('stage'));
+document.fonts?.ready.then(layout);
+document.fonts?.addEventListener?.('loadingdone', layout);
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
