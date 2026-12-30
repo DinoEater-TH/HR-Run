@@ -144,6 +144,94 @@ function progress(r, t) {
   if (u >= 1) return 1;
   return u + r.q * Math.sin(Math.PI * u) * (.045 * Math.sin(6.283 * r.f1 * u + r.p1) + .02 * Math.sin(6.283 * r.f2 * u + r.p2));
 }
+
+// ---------- สนามเดียว ทุกคนอยู่ในจอ วิ่งเป็นฝูงและหลบกันขึ้นลง ----------
+// wide: ความกว้างของแต่ละชื่อเมื่อตัวอักษรสูง 1  ตัวอักษรใหญ่เท่าที่ทุกป้ายยังมีที่หลบกันได้
+const DENSE = .26; // สัดส่วนพื้นที่สนามที่ป้ายกับตัวละครกินได้
+function makeField(wide, W, y0, room, seconds) {
+  const n = wide.length, small = n <= 12;
+  let font = 32, F;
+  for (; ; font *= .97) {
+    const size = font * (small ? 2.7 : n > 60 ? 1.6 : 1.9), h = Math.max(font * 1.36 + 3, size * .58), most = W * .4;
+    const tags = wide.map(w => { const f = font * Math.min(1, Math.max(.7, (most - font * .9) / (w * font))); return { f, w: Math.min(w * f + font * .9, most) }; });
+    const rows = Math.max(1, Math.floor(room / h)), used = Array(Math.min(rows, n)).fill(0), gap = room / used.length;
+    let area = 0;
+    const bodies = tags.map((l, i) => {
+      const left = size * .42 + l.w, right = size * .36, r = used.indexOf(Math.min(...used)), back = used[r];
+      used[r] += left + right + font * .3; area += (left + right) * h;
+      return { i, tag: l, left, right, back, home: y0 + gap * (r + .5), x: null, y: 0 };
+    });
+    const start = Math.max(...used) + 4;
+    F = { font, size, h, W, y0, room, start, track: W * .36 * seconds, bodies, cam: 0 };
+    if (font < 5 || (start < W * .8 && area < W * room * DENSE)) return F;
+  }
+}
+
+// ขยับทุกตัวหนึ่งเฟรม: race = null คือยืนรอที่เส้นเริ่ม
+function moveField(F, race, t, doneAt, dt) {
+  const { W, start, track, bodies, h } = F, ease = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+  const n = bodies.length, end = start + track, share = race ? Math.min(1, race.k / n * 1.3) : 0;
+  const still = doneAt ? doneAt + .4 * (1 - Math.exp((doneAt - t) / .4)) : t; // ครบผู้ชนะแล้ว คนที่เหลือค่อยๆ หยุด
+  let front = -1e9, home = 0;
+  for (const b of bodies) {
+    if (!race) { b.p = b.over = 0; b.want = start - b.right - b.back; }
+    else {
+      const r = race.plan[b.i], now = r.rank < race.k ? t : still;
+      b.p = progress(r, now); b.over = Math.max(0, now - r.time);
+      const run = 1 - Math.exp(-b.over * 2); home += run;
+      b.want = start - b.right - b.back * (1 - ease(b.p * 5)) + b.p * track + run * W * (.09 + .55 * share * (1 - r.rank / n));
+    }
+    front = Math.max(front, Math.min(b.want, end - b.right));
+  }
+  const lead = W * (.8 - .55 * share * Math.min(1, home / n * 1.3)), cam = F.cam = Math.max(0, front - lead);
+  const kx = 1 - Math.exp(-dt * 9), ky = 1 - Math.exp(-dt * .7);
+  // กระจายฝูงให้เต็มจอ: ผสมระยะจริงกับลำดับที่ (ตัวนำอยู่ที่เดิมเสมอ)
+  if (race) [...bodies].sort((a, b) => b.want - a.want).forEach((b, q) => b.slot = q / Math.max(1, n - 1));
+  for (const b of bodies) {
+    const gap = front - b.want, most = Math.max(20, front - cam - b.left), mix = ease(b.p * 5);
+    const near = gap > 0 ? front - gap * (1 - mix) - most * (1 - Math.exp(-gap / most)) * mix : b.want;
+    b.tx = near - cam;
+    const r = race && race.plan[b.i], pin = r && r.rank < race.k && b.over < .15 ? ease(1.6 - (r.time - t) * 2) : 0;
+    if (race && n > 12 && b.p < 1) b.tx += (front - cam - b.slot * most * .97 - b.tx) * .65 * mix * (1 - pin);
+    b.hold = pin; b.wall = r && b.p < 1 ? end - b.right - cam - (r.rank < race.k ? 0 : 3) : W - b.right - 2;
+    if (b.x === null) { b.x = b.tx; b.y = b.home; }
+    b.x += (b.tx - b.x) * Math.max(kx, pin); b.y += (b.home - b.y) * ky;
+  }
+  spread(F);
+  // ตำแหน่งที่วาดไล่ตามตำแหน่งที่คำนวณแบบนุ่มๆ จะได้ไม่กระตุกตอนหลบกัน
+  const kd = 1 - Math.exp(-dt * 20);
+  for (const b of bodies) {
+    if (b.sx === undefined) { b.sx = b.x; b.sy = b.y; }
+    b.sx += (b.x - b.sx) * Math.max(kd, b.hold); b.sy += (b.y - b.sy) * kd; b.sx = Math.min(b.sx, b.wall);
+  }
+  return cam;
+}
+
+// ดันป้ายที่ชนกันให้แยก: รอบแรกเลื่อนขึ้นลงนุ่มๆ ล่วงหน้า รอบหลังบังคับไม่ให้ทับ
+function spread(F) {
+  const b = F.bodies, h = F.h, top = F.y0 + h / 2, low = F.y0 + F.room - h / 2, L = Math.max(2, F.font * 3);
+  const list = [...b].sort((p, q) => p.y - q.y || p.i - q.i);
+  for (let round = 0; round < 20; round++) {
+    const soft = round < 2, pad = soft ? L : 0;
+    for (let i = 1; i < list.length; i++) for (let j = i; j > 0 && list[j].y < list[j - 1].y; j--) [list[j], list[j - 1]] = [list[j - 1], list[j]];
+    let hit = false;
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const p = list[i], q = list[j], py = h - (q.y - p.y);
+      if (py <= .01) { if (q.y - p.y > h * 1.5) break; continue; }
+      const over = Math.min(p.x + p.right, q.x + q.right) - Math.max(p.x - p.left, q.x - q.left) + pad;
+      if (over <= .01) continue;
+      hit = true;
+      if (soft) { const d = py * .06; p.y -= d; q.y += d; continue; }
+      if (py < over * 1.5 || p.hold + q.hold > 1.9) { p.y -= py * .5; q.y += py * .5; }
+      else {
+        const right = p.x + (p.right - p.left) / 2 > q.x + (q.right - q.left) / 2 ? p : q, left = right === p ? q : p;
+        const a = 1 - right.hold, c = 1 - left.hold, sum = a + c || 1; right.x += over * a / sum * .8; left.x -= over * c / sum * .8;
+      }
+    }
+    for (const p of list) { p.y = Math.max(top, Math.min(low, p.y)); if (p.hold < 1) p.x = Math.max(p.left + 1, Math.min(p.wall, p.x)); }
+    if (!hit && !soft) break;
+  }
+}
 </script>
 
 <script>
@@ -284,7 +372,7 @@ function drawAnimal(x, k, pose, scarf, hat = 0, glasses = 0, hatColor = scarf) {
 }
 
 const cache = new Map();
-let size = 80, dpr = 1, cols = 1, cw = 800;
+let size = 80, dpr = 1;
 function sprite(i, pose) {
   const key = i + '|' + pose;
   let c = cache.get(key);
@@ -298,37 +386,24 @@ function sprite(i, pose) {
 
 /* ---------- สถานะ ---------- */
 let names = [], mode = 'idle', t = 0, clock = 0, cam = 0, race = null, W = 800, H = 600;
-let start = 200, track = 3000, top0 = 200, rows = 1, rowH = 60, font = 16, winners = [], done = 0, doneAt = 0, bits = [], timers = [], labels = [], muted = store.get('muted', false);
+let start = 200, track = 3000, top0 = 200, rows = 1, rowH = 60, font = 16, winners = [], done = 0, doneAt = 0, bits = [], timers = [], muted = store.get('muted', false);
 const SAMPLE = ['ส้มโอ', 'ใบเตย', 'ข้าวปั้น', 'น้ำตาล', 'ต้นกล้า', 'มะนาว', 'ปลาทู', 'ฟ้าใส'];
 
-// ทุกคนมีเลนของตัวเอง คนเยอะแบ่งเป็นหลายสนามข้างกัน (cols) ป้ายสูงไม่เกินเลน จึงไม่มีทางทับกัน
-const FACE = 'Mitr,"Leelawadee UI",Tahoma,sans-serif', LEAD = .74;
+const FACE = 'Mitr,"Leelawadee UI",Tahoma,sans-serif';
+let field = null;
 function layout() {
   const r = $('stage').getBoundingClientRect();
   W = Math.max(280, r.width); H = Math.max(220, r.height); dpr = Math.min(devicePixelRatio || 1, 2);
   cv.width = W * dpr; cv.height = H * dpr;
-  const n = Math.max(1, names.length), crowd = n > 12, live = document.body.classList.contains('live');
+  const crowd = names.length > 12, live = document.body.classList.contains('live');
   $('hud').classList.toggle('slim', crowd);
-  const y0 = Math.max(H * (crowd ? .16 : .42), crowd && live ? (W <= 760 ? 142 : 104) : 0), room = H * (crowd ? .985 : .95) - y0;
+  const y0 = Math.max(H * (crowd ? .16 : .4), crowd && live ? (W <= 760 ? 142 : 104) : 0), room = H * (crowd ? .985 : .95) - y0;
+  rows = Math.max(4, Math.min(8, Math.round(room / 70))); rowH = room / rows; top0 = y0;
   g.font = '600 100px ' + FACE;
-  const wide = names.map(s => g.measureText(s).width / 100), usual = [...wide].sort((a, b) => a - b)[Math.floor((n - 1) * .9)] || 1;
-  let best = 0;
-  for (let c = 1; c <= Math.min(n, 24) && best < 22; c++) {
-    const size = Math.min(32, Math.min(room / Math.ceil(n / c), 110) * .7, W / c * .46 / (usual + .9));
-    if (size > best * 1.06) { best = size; cols = c; }
-  }
-  font = best; cw = W / cols; rows = Math.ceil(n / cols);
-  rowH = Math.min(room / rows, 110); top0 = y0 + (room - rowH * rows) / 2;
-  size = Math.min(125, cw * .18, Math.max(rowH * 1.35, 20));
-  labels = wide.map(w => {
-    const most = cw * .46 - font * .9, f = font * clamp(most / (w * font), .7, 1); // ชื่อยาวย่อตัวอักษรลง ไม่ตัดชื่อทิ้ง
-    return { f, w: Math.min(w * f, most) + font * .9 };
-  });
-  start = Math.max(0, ...labels.map(l => l.w)) + size * .42 + 6;
-  track = cw * .36 * (race ? race.seconds : 16);
+  field = names.length ? makeField(names.map(s => g.measureText(s).width / 100), W, y0 + 4, room - 8, race ? race.seconds : 16) : null;
+  if (field) ({ font, size, start, track } = field);
   cache.clear();
 }
-const rowY = i => top0 + (i % rows + .8) * rowH;
 
 /* ---------- ฉาก ---------- */
 function hills(speed, base, amp, step, color, seed) {
@@ -378,49 +453,35 @@ function scene() {
   g.fillStyle = '#fff'; g.fillRect(0, y0, W, 4); g.fillRect(0, y1 - 4, W, 4);
   each(1, 70, (x, i) => { const y = y1 + 8 + noise(i) * Math.max(4, H - y1 - 14); g.fillStyle = noise(i + 5) > .5 ? '#fff' : '#ffd23f'; for (let q = 0; q < 5; q++) { g.beginPath(); g.arc(x + Math.cos(q * 1.257) * 4, y + Math.sin(q * 1.257) * 4, 3, 0, TAU); g.fill(); } g.fillStyle = '#e52e63'; g.beginPath(); g.arc(x, y, 2.4, 0, TAU); g.fill(); });
   // เส้นเริ่มและเส้นชัย
-  const nose = size * .3, v = u * Math.min(1, cw / 420);
-  for (let c = 0; c < cols; c++) {
-    const left = c * cw, sx = start + nose - cam, fx = start + track + nose - cam;
-    if (sx > 0) { g.fillStyle = '#fff'; g.fillRect(left + sx, y0, Math.min(8, cw * .02), y1 - y0); }
-    if (fx < cw - 4) {
-      const q = clamp(rowH / 3, 4, Math.min(16, cw * .02 + 3)); for (let r = 0; r * q < y1 - y0; r++) for (let k = 0; k < 3; k++) { g.fillStyle = (r + k) % 2 ? '#fff' : INK; g.fillRect(left + fx + k * q, y0 + r * q, q, Math.min(q, y1 - y0 - r * q)); }
-      const px = left + fx + q * 1.5, bw = 150 * v, bh = 42 * v, py = Math.max(y0 - 90 * v, bh / 2 + 4);
-      g.fillStyle = INK; g.fillRect(px - 4 * v, py, 8 * v, y0 - py + 4);
-      g.fillStyle = '#e52e63'; g.strokeStyle = INK; g.lineWidth = 4 * v; g.beginPath(); g.roundRect(px - bw / 2, py - bh / 2, bw, bh, 12 * v); g.fill(); g.stroke();
-      g.fillStyle = '#fff'; g.font = `600 ${24 * v}px ${FACE}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('เส้นชัย', px, py + v);
-    }
-    if (c) { g.fillStyle = INK; g.fillRect(left - 3, y0, 6, y1 - y0); g.fillStyle = '#fff'; g.fillRect(left - 1, y0, 2, y1 - y0); }
+  const sx = start - cam, fx = start + track - cam;
+  if (sx > 0 && sx < W) { g.fillStyle = '#fff'; g.fillRect(sx, y0, 8, y1 - y0); }
+  if (fx < W + 100) {
+    const q = 14; for (let r = 0; r * q < y1 - y0; r++) for (let k = 0; k < 3; k++) { g.fillStyle = (r + k) % 2 ? '#fff' : INK; g.fillRect(fx + k * q, y0 + r * q, q, Math.min(q, y1 - y0 - r * q)); }
+    const px = fx + q * 1.5, bw = 160 * u, bh = 44 * u, py = Math.max(y0 - 90 * u, bh / 2 + 4);
+    g.fillStyle = INK; g.fillRect(px - 5 * u, py, 10 * u, y0 - py + 4);
+    g.fillStyle = '#e52e63'; g.strokeStyle = INK; g.lineWidth = 4 * u; g.beginPath(); g.roundRect(px - bw / 2, py - bh / 2, bw, bh, 12 * u); g.fill(); g.stroke();
+    g.fillStyle = '#fff'; g.font = `600 ${25 * u}px ${FACE}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('เส้นชัย', px, py + u);
   }
 }
 
 /* ---------- นักวิ่ง ---------- */
-function place(i) {
-  if (!race) return { p: 0, over: 0, x: start };
-  const r = race.plan[i], p = progress(r, t), over = Math.max(0, t - r.time);
-  return { p, over, x: start + p * track + cw * .1 * (1 - Math.exp(-over * 2.2)) };
-}
-// กล้องตามตัวนำ ตัวที่ตามหลังถูกบีบระยะให้อยู่ในจอเสมอ แต่ยังแตะเส้นชัยตรงเวลา
-let anchor = 0;
-function aim(all) { anchor = Math.min(start + track, Math.max(...all.map(a => a.x))); cam = Math.max(0, anchor - cw * LEAD); }
-function onScreen(x) { const gap = anchor - x, most = Math.max(1, anchor - cam - start); return (gap > 0 ? anchor - most * (1 - Math.exp(-gap / most)) : x) - cam; }
-
 function runners(all) {
   const ranked = [...all].sort((a, b) => race ? (b.p - a.p) || (race.plan[a.i].rank - race.plan[b.i].rank) : a.i - b.i);
-  const lead = race && t > .6 ? ranked[0].i : -1, order = [...all].sort((a, b) => a.y - b.y), wall = [];
+  const lead = race && t > .6 ? ranked[0].i : -1, order = [...all].sort((a, b) => a.sy - b.sy), wall = [], stopped = mode === 'done' && t > doneAt + 1.1;
   for (const a of order) {
-    const x = a.sx = Math.floor(a.i / rows) * cw + onScreen(a.x);
-    const moving = race && t > 0 && a.over <= 1.3;
-    const pose = moving ? Math.floor(((a.x / (size * 1.15)) % 1 + noise(a.i)) * 8) % 8 : a.over > 1.3 && race.plan[a.i].rank < race.k ? 'cheer' : 'stand';
+    const x = a.sx, foot = a.sy + size * .34;
+    const moving = race && t > 0 && a.over <= 1.3 && !(stopped && a.p < 1);
+    const pose = moving ? Math.floor(((a.want / (size * 1.15)) % 1 + noise(a.i)) * 8) % 8 : race && t > 0 && race.plan[a.i].rank < race.k ? 'cheer' : 'stand';
     const hop = moving || calm ? 0 : Math.abs(Math.sin(clock * (pose === 'cheer' ? 7 : 3) + noise(a.i) * 6)) * size * (pose === 'cheer' ? .2 : .05);
-    g.fillStyle = 'rgba(90,40,30,.28)'; g.beginPath(); g.ellipse(x, a.y, size * .3, size * .07, 0, 0, TAU); g.fill();
-    if (moving && !calm) { g.fillStyle = 'rgba(255,240,220,.8)'; for (let q = 0; q < 3; q++) { const f = (clock * 3 + q / 3 + noise(a.i)) % 1; g.beginPath(); g.arc(x - size * (.25 + f * .35), a.y - f * size * .12, size * .07 * (1 - f), 0, TAU); g.fill(); } }
-    const d = size * 1.5; g.drawImage(sprite(a.i, pose), x - d * 66 / 140, a.y - d * 132 / 140 - hop, d, d);
-    if (a.i === lead) crown(g, x + size * .06, a.y - size * 1.2 - hop, size * .2);
+    g.fillStyle = 'rgba(90,40,30,.28)'; g.beginPath(); g.ellipse(x, foot, size * .3, size * .07, 0, 0, TAU); g.fill();
+    if (moving && !calm) { g.fillStyle = 'rgba(255,240,220,.8)'; for (let q = 0; q < 3; q++) { const f = (clock * 3 + q / 3 + noise(a.i)) % 1; g.beginPath(); g.arc(x - size * (.25 + f * .35), foot - f * size * .12, size * .07 * (1 - f), 0, TAU); g.fill(); } }
+    const d = size * 1.5; g.drawImage(sprite(a.i, pose), x - d * 66 / 140, foot - d * 132 / 140 - hop, d, d);
+    if (a.i === lead) crown(g, x + size * .06, foot - size * 1.2 - hop, size * .2);
   }
   // ป้ายชื่อวาดทับตัวการ์ตูนทุกตัว และวาดครบทุกคน
   g.textAlign = 'right'; g.textBaseline = 'middle'; g.lineJoin = 'round';
   for (const a of order) {
-    const l = labels[a.i], h = Math.min(font * 1.36, rowH - 1), rx = a.sx - size * .42, ly = a.y - rowH * .3, wave = calm || rowH < 40 ? 0 : Math.sin(clock * 8 + a.i) * 2, notch = font * .28;
+    const l = a.tag, h = font * 1.36, rx = a.sx - size * .42, ly = a.sy, wave = calm || font < 26 ? 0 : Math.sin(clock * 8 + a.i) * 2, notch = font * .28;
     g.strokeStyle = INK; g.lineWidth = clamp(font / 9, 1, 3);
     g.beginPath(); g.moveTo(rx, ly); g.lineTo(a.sx - size * .2, ly); g.stroke();
     g.beginPath(); g.moveTo(rx, ly - h / 2); g.lineTo(rx - l.w, ly - h / 2 + wave); g.lineTo(rx - l.w + notch, ly + wave); g.lineTo(rx - l.w, ly + h / 2 + wave); g.lineTo(rx, ly + h / 2); g.closePath();
@@ -457,8 +518,8 @@ function frame(now) {
     t += real * (slow ? .5 : 1);
   }
   g.setTransform(dpr, 0, 0, dpr, 0, 0); 
-  const all = names.map((_, i) => ({ i, y: rowY(i), ...place(i) }));
-  if (all.length) aim(all);
+  const all = field ? field.bodies : [];
+  if (field) cam = moveField(field, race, t, mode === 'done' ? doneAt : 0, Math.max(real, .001));
   scene();
   const ranked = all.length ? runners(all) : [];
   if (mode === 'run') {
